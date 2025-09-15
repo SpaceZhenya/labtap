@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>3D Игра с человеком</title>
+<style>
+  body { margin:0; overflow:hidden; }
+  canvas { display:block; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/three@0.156.1/build/three.min.js"></script>
+</head>
+<body>
+<script>
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const light = new THREE.DirectionalLight(0xffffff, 1);
+light.position.set(5,10,7.5);
+scene.add(light);
+scene.add(new THREE.AmbientLight(0x404040));
+
+// === Пол ===
+const plane = new THREE.Mesh(
+  new THREE.PlaneGeometry(50,50),
+  new THREE.MeshStandardMaterial({color:0x888888})
+);
+plane.rotation.x = -Math.PI/2;
+scene.add(plane);
+
+// === Препятствия ===
+const obstacles = [];
+for(let i=0;i<5;i++){
+  const obs = new THREE.Mesh(
+    new THREE.BoxGeometry(2,2,2),
+    new THREE.MeshStandardMaterial({color:0xff0000})
+  );
+  obs.position.set(Math.random()*20-10,1,Math.random()*20-10);
+  scene.add(obs);
+  obstacles.push(obs);
+}
+
+// === Игрок (low-poly человек) ===
+const player = new THREE.Object3D();
+
+// Тело
+const body = new THREE.Mesh(
+  new THREE.BoxGeometry(1,1.5,0.5),
+  new THREE.MeshStandardMaterial({color:0xffa500}) // оранжевая футболка
+);
+body.position.y = 1.25;
+player.add(body);
+
+// Голова
+const head = new THREE.Mesh(
+  new THREE.BoxGeometry(0.8,0.8,0.8),
+  new THREE.MeshStandardMaterial({color:0xffcc99})
+);
+head.position.y = 2.3;
+player.add(head);
+
+// Ноги
+const leftLeg = new THREE.Mesh(
+  new THREE.BoxGeometry(0.4,1,0.4),
+  new THREE.MeshStandardMaterial({color:0x0000ff}) // синие джинсы
+);
+leftLeg.position.set(-0.25,0.5,0);
+player.add(leftLeg);
+
+const rightLeg = leftLeg.clone();
+rightLeg.position.x = 0.25;
+player.add(rightLeg);
+
+// Руки
+const leftArm = new THREE.Mesh(
+  new THREE.BoxGeometry(0.3,1,0.3),
+  new THREE.MeshStandardMaterial({color:0xffcc99})
+);
+leftArm.position.set(-0.75,1.25,0);
+player.add(leftArm);
+
+const rightArm = leftArm.clone();
+rightArm.position.x = 0.75;
+player.add(rightArm);
+
+scene.add(player);
+
+// === Управление ===
+const clock = new THREE.Clock();
+const keys = {};
+window.addEventListener('keydown', e=>{
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)){
+    e.preventDefault(); keys[e.code]=true;
+  }
+  if(['w','a','s','d'].includes(e.key.toLowerCase())) keys[e.key.toLowerCase()] = true;
+});
+window.addEventListener('keyup', e=>{
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)){
+    keys[e.code]=false;
+  }
+  if(['w','a','s','d'].includes(e.key.toLowerCase())) keys[e.key.toLowerCase()] = false;
+});
+
+// Физика
+let velocityY = 0;
+const GRAVITY=-30;
+const JUMP_V=8;
+const GROUND_Y=0;
+
+camera.position.set(0,5,10);
+camera.lookAt(player.position);
+
+function checkCollision(){
+  const px=player.position.x, pz=player.position.z;
+  for(const o of obstacles){
+    if(Math.abs(px - o.position.x)<1.2 && Math.abs(pz - o.position.z)<1.2){
+      return true;
+    }
+  }
+  return false;
+}
+
+function animate(){
+  const delta=clock.getDelta();
+  let moveDist=6*delta;
+  if(keys['ShiftLeft']||keys['ShiftRight']) moveDist*=2;
+
+  let oldX=player.position.x, oldZ=player.position.z;
+  if(keys['ArrowUp']||keys['w']) player.position.z -= moveDist;
+  if(keys['ArrowDown']||keys['s']) player.position.z += moveDist;
+  if(keys['ArrowLeft']||keys['a']) player.position.x -= moveDist;
+  if(keys['ArrowRight']||keys['d']) player.position.x += moveDist;
+
+  if(checkCollision()){ player.position.x=oldX; player.position.z=oldZ; }
+
+  if((keys['Space']) && Math.abs(player.position.y - GROUND_Y)<0.001) velocityY=JUMP_V;
+  velocityY += GRAVITY*delta;
+  player.position.y += velocityY*delta;
+  if(player.position.y<GROUND_Y){ player.position.y=GROUND_Y; velocityY=0; }
+
+  const camTarget=new THREE.Vector3(player.position.x,player.position.y+5,player.position.z+10);
+  camera.position.lerp(camTarget,0.12);
+  camera.lookAt(player.position);
+
+  renderer.render(scene,camera);
+  requestAnimationFrame(animate);
+}
+animate();
+
+window.addEventListener('resize',()=>{
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
